@@ -1,0 +1,17 @@
+.avatar-badge { display: inline-grid; place-items: center; flex: 0 0 auto; overflow: hidden; line-height: 1; vertical-align: middle; }
+.avatar-badge-round { border-radius: 50%; }
+.avatar-badge-portrait { background: #10222f; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 6px 16px rgba(0, 0, 0, 0.35); }
+.avatar-badge-portrait svg { display: block; }
+.avatar-badge-glyph { font-family: Georgia, serif; }
+
+/* Guest setup picker */
+.avatar-picker-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.avatar-picker-tabs button { padding: 8px 13px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 999px; background: transparent; color: #8fb3c4; font: 600 11px Orbitron, sans-serif; letter-spacing: 0.6px; cursor: pointer; }
+.avatar-picker-tabs button:hover { color: #fff; border-color: rgba(34, 211, 238, 0.5); }
+.avatar-picker-tabs button.is-active { background: rgba(34, 211, 238, 0.16); border-color: #22d3ee; color: #67e8f9; }
+.avatar-picker-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.avatar-option { display: grid; justify-items: center; gap: 8px; padding: 12px 6px 10px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 18px; background: rgba(255, 255, 255, 0.04); color: #cfe8f2; cursor: pointer; transition: transform 0.2s, border-color 0.2s, background 0.2s; }
+.avatar-option:hover { border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.08); }
+.avatar-option.is-selected { transform: scale(1.04); border-color: #22d3ee; background: rgba(34, 211, 238, 0.18); box-shadow: 0 0 22px rgba(34, 211, 238, 0.28); }
+.avatar-option small { color: #8fb3c4; font-size: 10px; letter-spacing: 0.6px; }
+.avatar-picker-note { margin: 14px 0 0; color: #7a97a6; font-size: 11px; line-height: 1.6; }
