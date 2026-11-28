@@ -5,14 +5,16 @@ import { motion } from "framer-motion";
 import ParticleBackground from "../components/ParticleBackground";
 import GlowBackground from "../components/GlowBackground";
 
-import { avatars } from "../data/avatars";
+import { avatarGroups, classicAvatars, portraitsInGroup } from "../data/avatars";
+import AvatarBadge from "../components/AvatarBadge";
 import { createGuestPlayer } from "../services/api";
 
 function GuestSetup() {
     const navigate = useNavigate();
 
     const [name, setName] = useState("");
-    const [selectedAvatar, setSelectedAvatar] = useState("♔");
+    const [selectedAvatar, setSelectedAvatar] = useState("men1");
+    const [avatarGroup, setAvatarGroup] = useState("men");
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -113,27 +115,33 @@ ${error
                         SELECT AVATAR
                     </label>
 
-                    <div className="grid grid-cols-3 gap-5">
-
-                        {avatars.map((avatar) => (
-
-                            <button
-                                key={avatar}
-                                onClick={() => setSelectedAvatar(avatar)}
-                                className={`flex h-24 items-center justify-center rounded-2xl border text-5xl transition-all duration-300
-                  
-                  ${selectedAvatar === avatar
-                                        ? "border-cyan-400 bg-cyan-400/20 shadow-cyanGlow scale-105"
-                                        : "border-white/10 bg-white/5 hover:border-cyan-400/40 hover:bg-cyan-400/10"
-                                    }
-                `}
-                            >
-                                {avatar}
+                    <div className="avatar-picker-tabs" role="tablist">
+                        {avatarGroups.map((group) => (
+                            <button key={group.id} type="button" role="tab" aria-selected={avatarGroup === group.id} className={avatarGroup === group.id ? "is-active" : ""} onClick={() => setAvatarGroup(group.id)}>
+                                {group.label}
                             </button>
-
                         ))}
-
                     </div>
+
+                    <div className="avatar-picker-grid">
+                        {avatarGroup === "classic"
+                            ? classicAvatars.map((glyph) => (
+                                <button key={glyph} type="button" className={`avatar-option ${selectedAvatar === glyph ? "is-selected" : ""}`} onClick={() => setSelectedAvatar(glyph)}>
+                                    <AvatarBadge avatar={glyph} size={64} />
+                                </button>
+                            ))
+                            : portraitsInGroup(avatarGroup).map((entry) => (
+                                <button key={entry.id} type="button" className={`avatar-option ${selectedAvatar === entry.id ? "is-selected" : ""}`} onClick={() => setSelectedAvatar(entry.id)}>
+                                    <AvatarBadge avatar={entry.id} size={72} />
+                                    <small>{entry.label}</small>
+                                </button>
+                            ))}
+                    </div>
+                    <p className="avatar-picker-note">
+                        {avatarGroup === "classic"
+                            ? "Classic piece avatars sit at the 3D table as a faceless player."
+                            : "Your character sits at the 3D table with this face, hair and outfit."}
+                    </p>
 
                 </div>
 

@@ -21,7 +21,9 @@ from django.views.decorators.http import require_http_methods
 from redis.exceptions import RedisError
 
 from .chess_ai import choose_ai_move
-from .models import AuthLoginTicket, DailyChallengeProgress, DailyChallengeSettings, FriendConnection, FriendMessage, GameMatch, GameMove, MatchMessage, Notification, PlayerProfile, PlayerSession, TrainingLessonProgress
+from . import clock as match_clock
+from .models import AuthLoginTicket, DailyChallengeProgress, DailyChallengeSettings, FriendConnection, FriendMessage, GameMatch, GameMove, MatchMessage, Notification, PaymentRecord, PlayerProfile, PlayerSession, ThreeDGameAccess, TrainingLessonProgress
+from .premium import CURRENCY, DECLINED_CARD_LAST4, DECLINED_UPI_PREFIX, DEMO_BANKS, FREE_3D_GAME_LIMIT, PLANS, check_demo_payment, extend_premium, plan_catalog
 from .review import review_match, training_trend
 from .training import LESSONS, lesson_data, lesson_position
 
@@ -44,6 +46,8 @@ def _player_data(player):
 		'rating': player.rating,
 		'level': player.level,
 		'coins': player.coins,
+		'is_premium': player.is_premium,
+		'premium_until': player.premium_until.isoformat() if player.premium_until else None,
 	}
 
 
@@ -277,6 +281,9 @@ def _match_data(match, board=None):
 			termination = 'threefold_repetition'
 		elif board.can_claim_fifty_moves():
 			termination = 'fifty_moves'
+	clock_data = match_clock.serialize(match, timezone.now())
+	if clock_data and match.status != GameMatch.Status.ACTIVE:
+		clock_data.update({'running': '', 'delay_ms': 0, 'awaiting_press': ''})
 	return {
 		'id': str(match.id),
 		'mode': match.mode,
@@ -284,7 +291,8 @@ def _match_data(match, board=None):
 		'status': match.status,
 		'fen': board.fen(),
 		'result': match.result,
-		'termination': 'resignation' if (
+		'clock': clock_data,
+		'termination': 'timeout' if match.end_reason == 'timeout' else 'resignation' if (
 			match.status == GameMatch.Status.ABANDONED and match.result
 		) else termination,
 		'can_claim_draw': match.status == GameMatch.Status.ACTIVE and board.can_claim_draw(),
@@ -328,10 +336,15 @@ def _board_result(board):
 	return 'draw'
 
 
-def _finish_match(match, result):
+CLOCK_FIELDS = ['white_ms', 'black_ms', 'clock_side', 'clock_started_at', 'awaiting_press']
+
+
+def _finish_match(match, result, end_reason=''):
 	match.status = GameMatch.Status.COMPLETED
 	match.result = result
-	match.save(update_fields=['status', 'result', 'updated_at'])
+	match.end_reason = end_reason
+	match_clock.stop(match, timezone.now())
+	match.save(update_fields=['status', 'result', 'end_reason', *CLOCK_FIELDS, 'updated_at'])
 	if match.mode == GameMatch.Mode.QUICK_MATCH and result != 'draw':
 		winner_id = match.white_player_id if result == 'white_wins' else match.black_player_id
 		if winner_id:
@@ -343,6 +356,43 @@ def _finish_match(match, result):
 			)
 			challenge.progress = min(challenge.progress + 1, challenge.target)
 			challenge.save(update_fields=['progress'])
+
+
+def _apply_timeout(match, now=None):
+	"""End an active timed match whose running clock ran out.
+
+	The caller must hold a row lock on ``match``. Returns True when the match was
+	finished by this call.
+	"""
+	now = now or timezone.now()
+	if match.status != GameMatch.Status.ACTIVE:
+		return False
+	flagged = match_clock.flagged_color(match, now)
+	if not flagged:
+		return False
+	winner = match_clock.other(flagged)
+	result = 'white_wins' if winner == match_clock.WHITE else 'black_wins'
+	try:
+		board = _board_from_match(match)
+		winner_color = chess.WHITE if winner == match_clock.WHITE else chess.BLACK
+		if board.has_insufficient_material(winner_color):
+			result = 'draw'
+	except ValueError:
+		pass
+	_finish_match(match, result, end_reason='timeout')
+	return True
+
+
+def _settle_timeout(match_id):
+	"""Lock a match and end it on time if needed. Returns True if it ended."""
+	try:
+		with transaction.atomic():
+			match = GameMatch.objects.select_for_update().get(id=match_id)
+			if not match.time_control_ms:
+				return False
+			return _apply_timeout(match)
+	except (GameMatch.DoesNotExist, ValueError, TypeError):
+		return False
 
 
 def _broadcast_match_update(match_id, payload):
@@ -780,8 +830,18 @@ def create_match(request):
 	if mode not in GameMatch.Mode.values:
 		return JsonResponse({'error': 'Unsupported match mode.'}, status=400)
 
+	time_control = body.get('time_control', 0)
+	if type(time_control) is not int or (time_control and time_control not in match_clock.ALLOWED_TIME_CONTROLS):
+		return JsonResponse({'error': 'Unsupported time control.'}, status=400)
+	time_control_ms = time_control * 1000
+	clock_options = {
+		'time_control_ms': time_control_ms,
+		'white_ms': time_control_ms,
+		'black_ms': time_control_ms,
+	}
+
 	if mode != GameMatch.Mode.QUICK_MATCH:
-		match_options = {'white_player': player, 'mode': mode}
+		match_options = {'white_player': player, 'mode': mode, **clock_options}
 		if mode == GameMatch.Mode.AI:
 			difficulty = body.get('difficulty', GameMatch.AIDifficulty.BEGINNER)
 			if difficulty not in GameMatch.AIDifficulty.values:
@@ -812,6 +872,7 @@ def create_match(request):
 			mode=GameMatch.Mode.QUICK_MATCH,
 			status=GameMatch.Status.WAITING,
 			black_player__isnull=True,
+			time_control_ms=time_control_ms,
 			updated_at__gte=queue_cutoff,
 		).exclude(white_player=player).order_by('created_at')
 		for candidate in candidates:
@@ -845,6 +906,7 @@ def create_match(request):
 					white_player=player,
 					mode=GameMatch.Mode.QUICK_MATCH,
 					status=GameMatch.Status.WAITING,
+					**clock_options,
 				)
 		except IntegrityError:
 			match = GameMatch.objects.filter(
@@ -910,6 +972,9 @@ def match_detail(request, match_id):
 			black_player__isnull=True,
 		).update(status=GameMatch.Status.ABANDONED)
 		match.refresh_from_db()
+	if match.time_control_ms and match.status == GameMatch.Status.ACTIVE and _settle_timeout(match.id):
+		match = GameMatch.objects.select_related('white_player', 'black_player').prefetch_related('moves').get(id=match.id)
+		_broadcast_match_update(match.id, {'type': 'match_update', 'match': _match_data(match)})
 	try:
 		board = _board_from_match(match)
 	except ValueError:
@@ -1096,6 +1161,10 @@ def record_move(request, match_id):
 	body = _json_body(request)
 	if body is None:
 		return JsonResponse({'error': 'Request body must be valid JSON.'}, status=400)
+	if _settle_timeout(match_id):
+		finished = GameMatch.objects.select_related('white_player', 'black_player').prefetch_related('moves').get(id=match_id)
+		_broadcast_match_update(finished.id, {'type': 'match_update', 'match': _match_data(finished)})
+		return JsonResponse({'error': 'Time has run out for this match.', 'match': _match_data(finished)}, status=409)
 	try:
 		with transaction.atomic():
 			match = GameMatch.objects.select_for_update().select_related(
@@ -1123,6 +1192,13 @@ def record_move(request, match_id):
 			expected_player_id = match.white_player_id if board.turn == chess.WHITE else match.black_player_id
 			if expected_player_id != player.id:
 				return JsonResponse({'error': 'It is not your turn.'}, status=403)
+			mover_color = match_clock.WHITE if board.turn == chess.WHITE else match_clock.BLACK
+			if match.time_control_ms and match.awaiting_press:
+				return JsonResponse({
+					'error': 'Press your clock to finish your last move first.'
+					if match.awaiting_press == mover_color
+					else 'Waiting for your opponent to press their clock.',
+				}, status=409)
 
 			from_square = body.get('from')
 			to_square = body.get('to')
@@ -1177,7 +1253,8 @@ def record_move(request, match_id):
 					fen_after=board.fen(),
 				)
 			match.fen = board.fen()
-			match.save(update_fields=['fen', 'updated_at'])
+			match_clock.on_move(match, mover_color)
+			match.save(update_fields=['fen', 'awaiting_press', 'updated_at'])
 
 			result = _board_result(board)
 			if result:
@@ -1283,7 +1360,8 @@ def surrender_match(request, match_id):
 				return JsonResponse({'error': 'This match is not active.'}, status=409)
 			match.status = GameMatch.Status.ABANDONED
 			match.result = 'black_wins' if player.id == match.white_player_id else 'white_wins'
-			match.save(update_fields=['status', 'result', 'updated_at'])
+			match_clock.stop(match, timezone.now())
+			match.save(update_fields=['status', 'result', *CLOCK_FIELDS, 'updated_at'])
 			match = GameMatch.objects.select_related(
 				'white_player', 'black_player'
 			).prefetch_related('moves').get(id=match.id)
@@ -1291,3 +1369,213 @@ def surrender_match(request, match_id):
 		return JsonResponse({'error': 'Valid match is required.'}, status=400)
 	_broadcast_match_update(match.id, {'type': 'match_update', 'match': _match_data(match)})
 	return JsonResponse({'match': _match_data(match)})
+
+
+def _load_match_for_response(match_id):
+	return GameMatch.objects.select_related(
+		'white_player', 'black_player'
+	).prefetch_related('moves').get(id=match_id)
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+@require_player_session
+def press_clock(request, match_id):
+	try:
+		with transaction.atomic():
+			match = GameMatch.objects.select_for_update().get(id=match_id)
+			player = request.player
+			if player.id not in {match.white_player_id, match.black_player_id}:
+				return JsonResponse({'error': 'Player is not part of this match.'}, status=403)
+			if match.status != GameMatch.Status.ACTIVE:
+				return JsonResponse({'error': 'This match is not active.'}, status=409)
+			if not match.time_control_ms:
+				return JsonResponse({'error': 'This match has no clock.'}, status=409)
+			color = match_clock.WHITE if player.id == match.white_player_id else match_clock.BLACK
+			now = timezone.now()
+			if not _apply_timeout(match, now):
+				error = match_clock.press(match, color, now, vs_ai=match.mode == GameMatch.Mode.AI)
+				if error:
+					return JsonResponse({'error': 'Make your move before pressing your clock.'}, status=409)
+				match.save(update_fields=[*CLOCK_FIELDS, 'updated_at'])
+		match = _load_match_for_response(match_id)
+	except (GameMatch.DoesNotExist, ValueError, TypeError):
+		return JsonResponse({'error': 'Valid match is required.'}, status=400)
+	match_data = _match_data(match)
+	_broadcast_match_update(match.id, {'type': 'match_update', 'match': match_data})
+	return JsonResponse({'match': match_data})
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+@require_player_session
+def flag_clock(request, match_id):
+	"""Ask the server to check the clock. Safe to call at any time."""
+	try:
+		match = GameMatch.objects.get(id=match_id)
+		if request.player.id not in {match.white_player_id, match.black_player_id}:
+			return JsonResponse({'error': 'Player is not part of this match.'}, status=403)
+		ended = _settle_timeout(match_id)
+		match = _load_match_for_response(match_id)
+	except (GameMatch.DoesNotExist, ValueError, TypeError):
+		return JsonResponse({'error': 'Valid match is required.'}, status=400)
+	match_data = _match_data(match)
+	if ended:
+		_broadcast_match_update(match.id, {'type': 'match_update', 'match': match_data})
+	return JsonResponse({'match': match_data, 'timed_out': ended})
+
+
+def _premium_data(player):
+	return {
+		'is_premium': player.is_premium,
+		'premium_until': player.premium_until.isoformat() if player.premium_until else None,
+		'premium_plan': player.premium_plan if player.is_premium else '',
+	}
+
+
+def _three_d_status(player):
+	used = ThreeDGameAccess.objects.filter(player=player, free=True).count()
+	return {
+		**_premium_data(player),
+		'free_limit': FREE_3D_GAME_LIMIT,
+		'free_used': used,
+		'free_remaining': max(0, FREE_3D_GAME_LIMIT - used),
+		'can_use_3d': player.is_premium or used < FREE_3D_GAME_LIMIT,
+	}
+
+
+def _payment_data(payment):
+	return {
+		'reference': payment.reference,
+		'plan': payment.plan,
+		'plan_name': PLANS.get(payment.plan, {}).get('name', payment.plan),
+		'amount_inr': payment.amount_paise / 100,
+		'currency': payment.currency,
+		'method': payment.method,
+		'method_label': payment.method_label,
+		'is_demo': payment.is_demo,
+		'premium_until': payment.premium_until.isoformat(),
+		'created_at': payment.created_at.isoformat(),
+	}
+
+
+@require_http_methods(['GET'])
+def premium_plans(request):
+	return JsonResponse({
+		'plans': plan_catalog(),
+		'currency': CURRENCY,
+		'free_3d_limit': FREE_3D_GAME_LIMIT,
+		'demo_payments': settings.DEMO_PAYMENTS_ENABLED,
+		'demo_test_values': {
+			'card_success': '4242 4242 4242 4242',
+			'card_declined_last4': DECLINED_CARD_LAST4,
+			'upi_declined_prefix': DECLINED_UPI_PREFIX,
+			'banks': list(DEMO_BANKS),
+		},
+	})
+
+
+@require_http_methods(['GET'])
+@require_player_session
+def premium_status(request, player_id):
+	player = request.player
+	payments = PaymentRecord.objects.filter(player=player)[:5]
+	return JsonResponse({
+		'premium': _premium_data(player),
+		'three_d': _three_d_status(player),
+		'payments': [_payment_data(payment) for payment in payments],
+	})
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+@require_player_session
+def demo_checkout(request, player_id):
+	if not settings.DEMO_PAYMENTS_ENABLED:
+		return JsonResponse({'error': 'Demo payments are disabled on this server.'}, status=403)
+	body = _json_body(request)
+	if not isinstance(body, dict):
+		return JsonResponse({'error': 'Request body must be valid JSON.'}, status=400)
+	plan = PLANS.get(body.get('plan')) if isinstance(body.get('plan'), str) else None
+	if not plan:
+		return JsonResponse({'error': 'Choose a valid plan.'}, status=400)
+	method = body.get('method')
+	label, error, status = check_demo_payment(method, body)
+	if error:
+		return JsonResponse({'error': error}, status=status)
+
+	with transaction.atomic():
+		player = PlayerProfile.objects.select_for_update().get(id=request.player.id)
+		player.premium_until = extend_premium(player.premium_until, timezone.now(), plan['days'])
+		player.premium_plan = plan['id']
+		player.save(update_fields=['premium_until', 'premium_plan', 'updated_at'])
+		payment = PaymentRecord.objects.create(
+			player=player,
+			plan=plan['id'],
+			amount_paise=plan['price_paise'],
+			currency=CURRENCY,
+			method=method,
+			method_label=label,
+			reference=f'DEMO-{secrets.token_hex(5).upper()}',
+			premium_until=player.premium_until,
+		)
+	return JsonResponse({
+		'receipt': _payment_data(payment),
+		'premium': _premium_data(player),
+		'player': _player_data(player),
+		'three_d': _three_d_status(player),
+	}, status=201)
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+@require_player_session
+def cancel_demo_premium(request, player_id):
+	if not settings.DEMO_PAYMENTS_ENABLED:
+		return JsonResponse({'error': 'Demo payments are disabled on this server.'}, status=403)
+	player = request.player
+	player.premium_until = None
+	player.premium_plan = ''
+	player.save(update_fields=['premium_until', 'premium_plan', 'updated_at'])
+	return JsonResponse({
+		'premium': _premium_data(player),
+		'player': _player_data(player),
+		'three_d': _three_d_status(player),
+	})
+
+
+@csrf_exempt
+@require_http_methods(['GET', 'POST'])
+@require_player_session
+def three_d_access(request, player_id):
+	"""GET: 3D quota status. POST {match_id}: ask to play that match in 3D."""
+	player = request.player
+	if request.method == 'GET':
+		return JsonResponse({'three_d': _three_d_status(player)})
+
+	body = _json_body(request)
+	match_id = body.get('match_id') if isinstance(body, dict) else None
+	if not match_id:
+		return JsonResponse({'error': 'match_id is required.'}, status=400)
+	try:
+		with transaction.atomic():
+			# Locking the player serialises concurrent claims so the free quota is exact.
+			player = PlayerProfile.objects.select_for_update().get(id=player.id)
+			match = GameMatch.objects.get(id=match_id)
+			if player.id not in {match.white_player_id, match.black_player_id}:
+				return JsonResponse({'error': 'Player is not part of this match.'}, status=403)
+			if match.status != GameMatch.Status.ACTIVE:
+				return JsonResponse({'error': 'The match must be active to play it in 3D.'}, status=409)
+			if ThreeDGameAccess.objects.filter(player=player, match=match).exists():
+				allowed, reason = True, 'already_granted'
+			elif player.is_premium:
+				ThreeDGameAccess.objects.create(player=player, match=match, free=False)
+				allowed, reason = True, 'premium'
+			elif ThreeDGameAccess.objects.filter(player=player, free=True).count() < FREE_3D_GAME_LIMIT:
+				ThreeDGameAccess.objects.create(player=player, match=match, free=True)
+				allowed, reason = True, 'free_quota'
+			else:
+				allowed, reason = False, 'quota_exhausted'
+	except (GameMatch.DoesNotExist, ValueError, TypeError):
+		return JsonResponse({'error': 'Valid match is required.'}, status=400)
+	return JsonResponse({'allowed': allowed, 'reason': reason, 'three_d': _three_d_status(player)})

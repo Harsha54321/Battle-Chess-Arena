@@ -137,13 +137,49 @@ export async function sendFriendMessage(playerId, friendId, message) {
   return response.data.message;
 }
 
-export async function createMatch(playerId, mode = "quick_match", difficulty = "beginner") {
+export async function createMatch(playerId, mode = "quick_match", difficulty = "beginner", timeControl = 0) {
   const response = await api.post("/matches/", {
     player_id: playerId,
     mode,
+    time_control: timeControl,
     ...(mode === "ai" ? { difficulty } : {}),
   });
   return response.data.match;
+}
+
+export async function pressMatchClock(matchId) {
+  const response = await api.post(`/matches/${matchId}/clock/press/`);
+  return response.data.match;
+}
+
+export async function flagMatchClock(matchId) {
+  const response = await api.post(`/matches/${matchId}/clock/flag/`);
+  return response.data.match;
+}
+
+export async function getPremiumPlans() {
+  const response = await api.get("/premium/plans/");
+  return response.data;
+}
+
+export async function getPremiumStatus(playerId) {
+  const response = await api.get(`/players/${playerId}/premium/`);
+  return response.data;
+}
+
+export async function demoCheckout(playerId, payload) {
+  const response = await api.post(`/players/${playerId}/premium/demo-checkout/`, payload);
+  return response.data;
+}
+
+export async function cancelDemoPremium(playerId) {
+  const response = await api.post(`/players/${playerId}/premium/cancel/`);
+  return response.data;
+}
+
+export async function requestThreeDAccess(playerId, matchId) {
+  const response = await api.post(`/players/${playerId}/three-d/`, { match_id: matchId });
+  return response.data;
 }
 
 export async function cancelMatchmaking(matchId) {

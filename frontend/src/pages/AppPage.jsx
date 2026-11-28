@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Chess } from "chess.js";
+import AvatarBadge from "../components/AvatarBadge";
 import { ArrowLeft, Bell, Brain, Check, ChevronRight, Coins, Crown, Gift, Lightbulb, Music2, RotateCcw, Search, Settings, Shield, ShoppingBag, SlidersHorizontal, Swords, Trophy, UserRound, Users, Volume2 } from "lucide-react";
 import ParticleBackground from "../components/ParticleBackground";
 import GlowBackground from "../components/GlowBackground";
+import PremiumShop from "../components/PremiumShop";
 import { addFriend, challengeFriend, claimDailyChallenge, getDailyChallenge, getFriends, getNotifications, getPlayerProfileSummary, getPlayerTraining, markAllNotificationsRead, markNotificationRead, respondToChallenge, respondToFriendRequest, searchPlayers, submitTrainingAttempt } from "../services/api";
 import { setBackgroundMusicVolume, startBackgroundMusic, stopBackgroundMusic } from "../services/gameAudio";
 import { getGameSettings, saveGameSettings } from "../services/gameSettings";
@@ -16,7 +18,7 @@ const pageContent = {
   notifications: { eyebrow: "INBOX", title: "Notifications", description: "Stay up to date with your matches, friends, and rewards.", icon: Bell },
   settings: { eyebrow: "CONTROL ROOM", title: "Game settings", description: "Tune your arena experience to your preference.", icon: Settings },
   rankings: { eyebrow: "GLOBAL ARENA", title: "Full rankings", description: "See the players shaping this season's leaderboard.", icon: Trophy },
-  shop: { eyebrow: "ARENA SHOP", title: "Upgrade your loadout", description: "Use your coins to personalize your battle station.", icon: ShoppingBag },
+  shop: { eyebrow: "ARENA SHOP", title: "Upgrade your loadout", description: "Go Premium for the 3D arena, or spend coins on cosmetics.", icon: ShoppingBag },
   rewards: { eyebrow: "DAILY REWARDS", title: "Claim your streak", description: "Come back each day to unlock bigger rewards.", icon: Gift },
   friends: { eyebrow: "SOCIAL ARENA", title: "Your friends", description: "Challenge your squad or find a new rival.", icon: Users },
   ai: { eyebrow: "SOLO ARENA", title: "Play vs AI", description: "Choose your difficulty and sharpen your tactics.", icon: Shield },
@@ -99,7 +101,7 @@ function ProfileContent() {
 
   return <div className="app-grid profile-grid">
     <Panel className="profile-hero">
-      <div className="large-avatar">{player.avatar || player.username.charAt(0).toUpperCase()}</div>
+      <div className="large-avatar"><AvatarBadge avatar={player.avatar} name={player.username} size={92} /></div>
       <div><h2>{player.username}</h2><p>Level {player.level} · {player.rating.toLocaleString()} ELO</p></div>
     </Panel>
     <Panel>
@@ -327,7 +329,7 @@ function SettingsContent() {
   </>;
 }
 function RankingsContent() { return <Panel className="rankings-panel"><div className="search-row"><div className="search-box"><Search size={16} /><input placeholder="Search players" /></div><span>SEASON 04</span></div>{rankings.map((player, index) => <div className="ranking-row" key={player}><strong>#{index + 1}</strong><div className="ranking-avatar">{player[0]}</div><span>{player}</span><em>{2450 - index * 38} ELO</em></div>)}</Panel>; }
-function ShopContent() { return <div className="app-grid shop-grid">{["Neon crown", "Jade board", "Champion frame"].map((item, index) => <Panel className="shop-item" key={item}><div className="shop-art">{index === 0 ? "♛" : index === 1 ? "▦" : "◈"}</div><h2>{item}</h2><p>Rare arena cosmetic</p><button type="button" className="gold-action"><Coins size={15} /> {index + 1}50</button></Panel>)}</div>; }
+function ShopContent() { return <><PremiumShop /><p className="app-eyebrow shop-section-label">ARENA COSMETICS</p><div className="app-grid shop-grid">{["Neon crown", "Jade board", "Champion frame"].map((item, index) => <Panel className="shop-item" key={item}><div className="shop-art">{index === 0 ? "♛" : index === 1 ? "▦" : "◈"}</div><h2>{item}</h2><p>Rare arena cosmetic</p><button type="button" className="gold-action"><Coins size={15} /> {index + 1}50</button></Panel>)}</div></>; }
 function RewardsContent() {
   const [challenge, setChallenge] = useState({ progress: 0, target: 3, reward_coins: 500, claimed: false });
   const [claimError, setClaimError] = useState("");
@@ -403,10 +405,10 @@ function FriendsContent() {
 
   return <>
     <form className="search-row friend-search" onSubmit={handleSearch}><div className="search-box"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a friend by username" /></div><button type="submit" className="cyan-action">Search</button></form>
-    {results.length > 0 && <div className="app-list">{results.map((friend) => <Panel key={friend.id}><div className="list-item friend-row"><div className="ranking-avatar">{friend.username[0]}</div><div className="friend-details"><strong>{friend.username}</strong><span>{friend.rating} ELO</span></div><div className="friend-actions"><button type="button" className="small-action" onClick={() => handleAdd(friend)}>Add friend</button></div></div></Panel>)}</div>}
+    {results.length > 0 && <div className="app-list">{results.map((friend) => <Panel key={friend.id}><div className="list-item friend-row"><AvatarBadge avatar={friend.avatar} name={friend.username} size={34} /><div className="friend-details"><strong>{friend.username}</strong><span>{friend.rating} ELO</span></div><div className="friend-actions"><button type="button" className="small-action" onClick={() => handleAdd(friend)}>Add friend</button></div></div></Panel>)}</div>}
     {error && <p className="app-description" role="alert">{error}</p>}
     {challengeSent && <p className="app-description" role="status">{challengeSent}</p>}
-    <div className="app-list">{friendList.length ? friendList.map((friend) => <Panel key={friend.id}><div className="list-item friend-row"><div className="ranking-avatar">{friend.username[0]}</div><div className="friend-details"><strong>{friend.username}</strong><span>{friend.rating} ELO · Connected</span></div><div className="friend-actions"><Link to={`/chat/${friend.id}`} className="small-action">Chat</Link><button type="button" className="small-action" onClick={() => handleChallenge(friend)}>Challenge</button></div></div></Panel>) : <Panel><p className="app-description">Search by username to connect with a friend.</p></Panel>}</div>
+    <div className="app-list">{friendList.length ? friendList.map((friend) => <Panel key={friend.id}><div className="list-item friend-row"><AvatarBadge avatar={friend.avatar} name={friend.username} size={34} /><div className="friend-details"><strong>{friend.username}</strong><span>{friend.rating} ELO · Connected</span></div><div className="friend-actions"><Link to={`/chat/${friend.id}`} className="small-action">Chat</Link><button type="button" className="small-action" onClick={() => handleChallenge(friend)}>Challenge</button></div></div></Panel>) : <Panel><p className="app-description">Search by username to connect with a friend.</p></Panel>}</div>
   </>;
 }
 
@@ -629,20 +631,38 @@ function TrainingPuzzle({ lesson, onAttempt }) {
   </Panel>;
 }
 
+const timeOptions = [
+  { seconds: 0, label: "No clock" },
+  { seconds: 180, label: "3 min" },
+  { seconds: 300, label: "5 min" },
+  { seconds: 600, label: "10 min" },
+  { seconds: 900, label: "15 min" },
+];
+
 function ModeContent({ type }) {
   const isAi = type === "ai";
+  const hasClock = type !== "tournament";
+  const [timeControl, setTimeControl] = useState(600);
   const label = isAi ? "Choose your AI level" : type === "multiplayer" ? "Find an opponent" : "Upcoming events";
   const choices = isAi
     ? aiDifficulties
     : (type === "multiplayer" ? ["Quick match", "Private room", "Invite a friend"] : ["Neon Blitz Cup", "Arena Masters", "Weekend Royale"])
       .map((name) => ({ id: name, label: name, detail: type === "tournament" ? "Join event" : "Play now" }));
   const destination = (choice) => isAi
-    ? `/game?mode=ai&difficulty=${choice.id}`
-    : type === "tournament" ? "/tournament" : "/game";
+    ? `/game?mode=ai&difficulty=${choice.id}&time=${timeControl}`
+    : type === "tournament" ? "/tournament" : `/game?time=${timeControl}`;
 
   return (
     <div className="app-grid mode-grid-page">
       <Panel>
+        {hasClock && <>
+          <p className="app-eyebrow">TIME PER SIDE</p>
+          <div className="time-options" role="radiogroup" aria-label="Time per side">
+            {timeOptions.map((option) => (
+              <button key={option.seconds} type="button" role="radio" aria-checked={timeControl === option.seconds} className={timeControl === option.seconds ? "is-active" : ""} onClick={() => setTimeControl(option.seconds)}>{option.label}</button>
+            ))}
+          </div>
+        </>}
         <p className="app-eyebrow">{label}</p>
         {choices.map((choice) => (
           <Link to={destination(choice)} className="mode-choice" key={choice.id}>
@@ -654,7 +674,7 @@ function ModeContent({ type }) {
         <Trophy size={30} />
         <h2>{isAi ? "Ready to train?" : "Ready for battle?"}</h2>
         <p>{isAi ? "Play a full chess game against a legal-move AI opponent." : "Every move shapes your arena legacy."}</p>
-        <Link to={isAi ? "/game?mode=ai&difficulty=beginner" : "/game"} className="cyan-action">
+        <Link to={isAi ? `/game?mode=ai&difficulty=beginner&time=${timeControl}` : `/game?time=${timeControl}`} className="cyan-action">
           {isAi ? "Start beginner game" : "Enter arena"} <ArrowLeft size={15} className="rotate-180" />
         </Link>
       </Panel>

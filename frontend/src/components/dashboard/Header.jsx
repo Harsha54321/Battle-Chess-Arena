@@ -5,6 +5,7 @@ import {
   LogOut
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import AvatarBadge from "../AvatarBadge";
 import { getNotifications, getPlayer, logoutSession } from "../../services/api";
 
 function Header() {
@@ -93,8 +94,8 @@ function Header() {
 
         <div className="flex items-center gap-3">
           <Link to="/profile" aria-label="Open profile" className="glass-card gaming-card flex items-center gap-3 rounded-[28px] border border-cyan-500/15 bg-[#06101e]/80 px-4 py-3 shadow-cyanGlow">
-            <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-yellow-400 to-yellow-600 text-2xl text-black">
-              {user?.avatar}
+            <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-yellow-400 to-yellow-600 text-2xl text-black">
+              <AvatarBadge avatar={user?.avatar} name={user?.name} size={56} rounded={false} />
             </div>
 
             <div className="min-w-[160px]">

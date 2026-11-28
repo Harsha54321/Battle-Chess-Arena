@@ -33,6 +33,13 @@ from .views import (
     respond_challenge,
     player_training,
     submit_training_attempt,
+    press_clock,
+    flag_clock,
+    premium_plans,
+    premium_status,
+    demo_checkout,
+    cancel_demo_premium,
+    three_d_access,
 )
 from .admin_views import (
     admin_daily_challenge,
@@ -82,4 +89,11 @@ urlpatterns = [
     path('matches/<uuid:match_id>/moves/', record_move, name='record-move'),
     path('matches/<uuid:match_id>/complete/', complete_match, name='complete-match'),
     path('matches/<uuid:match_id>/surrender/', surrender_match, name='surrender-match'),
+    path('matches/<uuid:match_id>/clock/press/', press_clock, name='press-clock'),
+    path('matches/<uuid:match_id>/clock/flag/', flag_clock, name='flag-clock'),
+    path('premium/plans/', premium_plans, name='premium-plans'),
+    path('players/<uuid:player_id>/premium/', premium_status, name='premium-status'),
+    path('players/<uuid:player_id>/premium/demo-checkout/', demo_checkout, name='demo-checkout'),
+    path('players/<uuid:player_id>/premium/cancel/', cancel_demo_premium, name='cancel-demo-premium'),
+    path('players/<uuid:player_id>/three-d/', three_d_access, name='three-d-access'),
 ]

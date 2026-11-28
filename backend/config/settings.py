@@ -149,3 +149,6 @@ GOOGLE_REDIRECT_URI = os.environ.get(
     'http://127.0.0.1:8000/api/auth/google/callback/',
 )
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://127.0.0.1:5173')
+
+# Premium checkout is a demo: no real payment is taken. Set to False to disable it.
+DEMO_PAYMENTS_ENABLED = os.environ.get('DEMO_PAYMENTS_ENABLED', 'True').lower() == 'true'

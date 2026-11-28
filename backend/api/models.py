@@ -1,6 +1,7 @@
 import uuid
 
 from django.db import models
+from django.utils import timezone
 
 
 class PlayerProfile(models.Model):
@@ -12,8 +13,14 @@ class PlayerProfile(models.Model):
 	level = models.PositiveIntegerField(default=1)
 	coins = models.PositiveIntegerField(default=500)
 	is_suspended = models.BooleanField(default=False)
+	premium_until = models.DateTimeField(null=True, blank=True)
+	premium_plan = models.CharField(max_length=20, blank=True, default='')
 	created_at = models.DateTimeField(auto_now_add=True)
 	updated_at = models.DateTimeField(auto_now=True)
+
+	@property
+	def is_premium(self):
+		return bool(self.premium_until and self.premium_until > timezone.now())
 
 	def __str__(self):
 		return self.username
@@ -71,6 +78,13 @@ class GameMatch(models.Model):
 	)
 	fen = models.CharField(max_length=100, default='startpos')
 	result = models.CharField(max_length=20, blank=True)
+	end_reason = models.CharField(max_length=20, blank=True, default='')
+	time_control_ms = models.PositiveIntegerField(default=0)
+	white_ms = models.PositiveIntegerField(default=0)
+	black_ms = models.PositiveIntegerField(default=0)
+	clock_side = models.CharField(max_length=1, blank=True, default='')
+	clock_started_at = models.DateTimeField(null=True, blank=True)
+	awaiting_press = models.CharField(max_length=1, blank=True, default='')
 	created_at = models.DateTimeField(auto_now_add=True)
 	updated_at = models.DateTimeField(auto_now=True)
 
@@ -190,3 +204,39 @@ class FriendMessage(models.Model):
 	receiver = models.ForeignKey(PlayerProfile, on_delete=models.CASCADE, related_name='received_friend_messages')
 	message = models.CharField(max_length=500)
 	created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ThreeDGameAccess(models.Model):
+	"""A match a player was allowed to play in the 3D arena.
+
+	Free players may open ``FREE_3D_GAME_LIMIT`` distinct matches in 3D; premium
+	players are recorded too, but those rows do not count towards the free limit.
+	"""
+
+	player = models.ForeignKey(PlayerProfile, on_delete=models.CASCADE, related_name='three_d_accesses')
+	match = models.ForeignKey(GameMatch, on_delete=models.CASCADE, related_name='three_d_accesses')
+	free = models.BooleanField(default=True)
+	created_at = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		constraints = [
+			models.UniqueConstraint(fields=['player', 'match'], name='unique_player_match_three_d'),
+		]
+
+
+class PaymentRecord(models.Model):
+	"""A demo checkout. No card or UPI details are stored, only a masked label."""
+
+	player = models.ForeignKey(PlayerProfile, on_delete=models.CASCADE, related_name='payments')
+	plan = models.CharField(max_length=20)
+	amount_paise = models.PositiveIntegerField()
+	currency = models.CharField(max_length=3, default='INR')
+	method = models.CharField(max_length=20)
+	method_label = models.CharField(max_length=60)
+	reference = models.CharField(max_length=24, unique=True)
+	is_demo = models.BooleanField(default=True)
+	premium_until = models.DateTimeField()
+	created_at = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		ordering = ['-created_at', '-id']
