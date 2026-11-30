@@ -64,3 +64,9 @@
 /* ---- placeholder while the server decides 2D or 3D ---- */
 .arena3d-loading { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: min(60vh, 520px); border: 1px solid rgba(242, 200, 92, 0.2); background: rgba(5, 14, 18, 0.55); color: #cfe3dc; font-size: 12px; letter-spacing: 1px; }
 .arena3d-loading-ring { width: 22px; height: 22px; border: 2px solid rgba(242, 200, 92, 0.25); border-top-color: #f2c85c; border-radius: 50%; animation: checkout-spin 0.9s linear infinite; }
+
+/* The arena owns the whole screen: no page header, no page scroll behind it. */
+.game-station.is-3d { height: 100vh; min-height: 0; overflow: hidden; }
+.game-station.is-3d .game-header,
+.game-station.is-3d .game-layout,
+.game-station.is-3d .game-atmosphere { visibility: hidden; }

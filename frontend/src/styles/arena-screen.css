@@ -1,7 +1,5 @@
 /* ---- Wizard Arena: full-screen landscape battle screen ---- */
-.arena-screen { position: fixed; inset: 0; z-index: 40; overflow: hidden; background: #0b0807; color: #f4ecd8; font-family: Inter, "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
-.game-station.is-3d { height: 100vh; height: 100dvh; overflow: hidden; }
-.game-station.is-3d .board-zone { perspective: none; }
+.arena-screen { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 40; overflow: hidden; background: #0b0807; color: #f4ecd8; font-family: Inter, "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
 .arena-canvas-host { position: absolute; inset: 0; }
 .arena-screen .arena3d-canvas { display: block; width: 100%; height: 100%; cursor: grab; outline: none; }
 .arena-screen button { font-family: inherit; }
@@ -111,3 +109,7 @@
 @media (prefers-reduced-motion: reduce) {
   .as-turn-check, .as-mic.is-live, .as-wave i, .as-rotate-phone { animation: none; }
 }
+
+.as-tool-link { display: grid; place-items: center; width: 42px; height: 42px; color: #f4ecd8; text-decoration: none; background: linear-gradient(180deg, rgba(18, 14, 12, 0.74), rgba(10, 8, 8, 0.64)); border: 1.5px solid rgba(232, 185, 80, 0.5); border-radius: 12px; backdrop-filter: blur(6px); }
+.as-tool-link:hover { border-color: #ffd870; color: #ffd870; }
+@media (max-height: 460px) { .as-tool-link { width: 36px; height: 36px; } }

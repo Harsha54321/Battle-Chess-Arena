@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Eye, FastForward, Flag, LayoutGrid, Maximize2, MessageCircle, Mic, MicOff, Minimize2, MoveHorizontal, Send, Swords, User, Volume2, VolumeX, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, Camera, Eye, FastForward, Flag, LayoutGrid, Maximize2, MessageCircle, Mic, MicOff, Minimize2, MoveHorizontal, Send, Swords, User, Volume2, VolumeX, X } from "lucide-react";
 import { ArenaStage } from "../three/arena/ArenaStage";
 import { createRecognizer, parseVoiceMove } from "../three/arena/voice";
 import ClockChip from "./ClockChip";
@@ -268,6 +269,7 @@ function ArenaScreen({
           </div>
 
           <div className="as-tools">
+            <Link to="/dashboard" className="as-tool-link" aria-label="Arena lobby" title="Arena lobby"><ArrowLeft size={18} /></Link>
             <button type="button" onClick={onToggleSound} aria-label={soundEnabled ? "Mute" : "Unmute"} title={soundEnabled ? "Mute" : "Unmute"}>{soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
             <button type="button" onClick={toggleFullscreen} aria-label="Fullscreen" title="Fullscreen">{fullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>
             <button type="button" onClick={onResign} aria-label="Resign" title="Resign"><Flag size={18} /></button>

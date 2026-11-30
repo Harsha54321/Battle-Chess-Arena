@@ -13,6 +13,7 @@ import "../styles/game.css";
 import "../styles/game-fixed.css";
 import "../styles/game-chat.css";
 import "../styles/game-overlays.css";
+import "../styles/arena3d.css";
 
 const themes = [
   { id: "nebula", label: "Nebula", color: "#61dafb" },
@@ -622,6 +623,43 @@ function Game() {
         </div>
       </header>
 
+  {is3D && <ArenaScreen
+    game={game}
+    moves={history}
+    hold={heldMoves}
+    playerColor={playerColor}
+    whiteName={whiteName}
+    blackName={blackName}
+    isAi={isAiGame}
+    clock={clock}
+    clockAt={clockAt}
+    interactive={canMove3D}
+    selected={selected}
+    targets={targets3D}
+    soundEnabled={settings.soundEffectsEnabled}
+    playIntro={history.length === 0}
+    hint={hint3D}
+    matchLabel={isAiGame ? "AI MATCH" : "LIVE MATCH"}
+    chat={{
+      enabled: !isAiGame && matchStatus === "synced",
+      setOpen: setChatOpen,
+      messages: chatMessages,
+      text: chatMessage,
+      setText: setChatMessage,
+      onSend: sendChatMessage,
+      error: chatError,
+    }}
+    onSquareClick={handleSquareClick}
+    onVoiceMove={playVoiceMove}
+    onResign={handleSurrender}
+    onExit={() => setView("2d")}
+    onToggleSound={() => {
+      try { setSettings(saveGameSettings({ soundEffectsEnabled: !settings.soundEffectsEnabled })); } catch { setSyncError("Game sound settings could not be saved."); }
+    }}
+    onFailed={() => { setView("2d"); setSyncError("3D could not start on this device, so the 2D board is shown."); }}
+    stageRef={(instance) => { stageHandle.current = instance; }}
+  />}
+
       {chatOpen && !is3D && <div className="chat-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setChatOpen(false); }}>
         <section className="chat-modal" role="dialog" aria-modal="true" aria-labelledby="chat-modal-title">
           <div className="chat-modal-heading"><div><p className="panel-kicker">MATCH COMMUNICATION</p><h2 id="chat-modal-title">Live chat <span>● online</span></h2></div><button className="chat-close" type="button" onClick={() => setChatOpen(false)} aria-label="Close chat"><X size={18} /></button></div>
@@ -640,42 +678,6 @@ function Game() {
           </div>
         </aside>
         <section className={`board-zone ${is3D ? "board-zone-3d" : ""}`} aria-label="Chess board">
-          {is3D && <ArenaScreen
-            game={game}
-            moves={history}
-            hold={heldMoves}
-            playerColor={playerColor}
-            whiteName={whiteName}
-            blackName={blackName}
-            isAi={isAiGame}
-            clock={clock}
-            clockAt={clockAt}
-            interactive={canMove3D}
-            selected={selected}
-            targets={targets3D}
-            soundEnabled={settings.soundEffectsEnabled}
-            playIntro={history.length === 0}
-            hint={hint3D}
-            matchLabel={isAiGame ? "AI MATCH" : "LIVE MATCH"}
-            chat={{
-              enabled: !isAiGame && matchStatus === "synced",
-              setOpen: setChatOpen,
-              messages: chatMessages,
-              text: chatMessage,
-              setText: setChatMessage,
-              onSend: sendChatMessage,
-              error: chatError,
-            }}
-            onSquareClick={handleSquareClick}
-            onVoiceMove={playVoiceMove}
-            onResign={handleSurrender}
-            onExit={() => setView("2d")}
-            onToggleSound={() => {
-              try { setSettings(saveGameSettings({ soundEffectsEnabled: !settings.soundEffectsEnabled })); } catch { setSyncError("Game sound settings could not be saved."); }
-            }}
-            onFailed={() => { setView("2d"); setSyncError("3D could not start on this device, so the 2D board is shown."); }}
-            stageRef={(instance) => { stageHandle.current = instance; }}
-          />}
           {threeDPending && <div className="arena3d-loading" role="status"><span className="arena3d-loading-ring" />Preparing the arena…</div>}
           {!is3D && !threeDPending && <div className="board-frame"><div className="chess-board">
             {displayedBoard.map((row, rowIndex) => row.map((piece, columnIndex) => {
